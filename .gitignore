@@ -1,0 +1,10 @@
+node_modules
+.env
+*.log
+temp_list_models.js
+diagnostic.js
+test_v1.js
+test_25.js
+diag_telegram.js
+.env
+node_modules/
