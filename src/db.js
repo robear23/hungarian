@@ -47,17 +47,22 @@ async function getLastLessonTime() {
     return new Date(data.created_at);
 }
 
-async function saveLesson({ theme, content, skillLevel, vocabulary }) {
-    // 1. Save lesson
+async function saveLesson({ theme, content, skillLevel, vocabulary, stageNumber, lessonInStage, grammarConcept }) {
     const { data: lesson, error: lessonError } = await supabase
         .from('hungarian_lessons')
-        .insert([{ theme, content, skill_level: skillLevel }])
+        .insert([{
+            theme,
+            content,
+            skill_level: skillLevel,
+            stage_number: stageNumber || skillLevel,
+            lesson_in_stage: lessonInStage || 1,
+            grammar_concept: grammarConcept || null
+        }])
         .select()
         .single();
 
     if (lessonError) throw lessonError;
 
-    // 2. Save vocabulary items
     if (vocabulary && vocabulary.length > 0) {
         const vocabToInsert = vocabulary.map(v => ({
             hungarian: v.hungarian,
@@ -78,10 +83,50 @@ async function saveLesson({ theme, content, skillLevel, vocabulary }) {
     return lesson;
 }
 
+async function getLastUpdateId() {
+    const { data, error } = await supabase
+        .from('bot_state')
+        .select('value')
+        .eq('key', 'last_update_id')
+        .single();
+
+    if (error) return 0;
+    return parseInt(data.value, 10) || 0;
+}
+
+async function setLastUpdateId(updateId) {
+    const { error } = await supabase
+        .from('bot_state')
+        .upsert({ key: 'last_update_id', value: String(updateId) });
+
+    if (error) console.warn('Failed to persist update_id:', error.message);
+}
+
+async function saveUserQuery({ telegramUpdateId, userMessage, botResponse, chatId }) {
+    const { error } = await supabase
+        .from('user_queries')
+        .insert([{
+            telegram_update_id: telegramUpdateId,
+            user_message: userMessage,
+            bot_response: botResponse,
+            chat_id: String(chatId)
+        }]);
+
+    if (error) {
+        // 23505 = unique constraint violation — duplicate update_id, safe to ignore
+        if (error.code !== '23505') {
+            console.warn('Failed to save user query:', error.message);
+        }
+    }
+}
+
 module.exports = {
     getPastThemes,
     getAllVocabulary,
     getLessonCount,
     getLastLessonTime,
-    saveLesson
+    saveLesson,
+    getLastUpdateId,
+    setLastUpdateId,
+    saveUserQuery
 };
